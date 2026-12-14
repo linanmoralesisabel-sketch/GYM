@@ -1,0 +1,72 @@
+name: Configurar (una vez)
+# Ejecútalo a mano desde la pestaña Actions. Se puede repetir sin perder datos:
+# solo crea lo que falte y actualiza tu código de acceso.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: despliegue
+
+jobs:
+  configurar:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ACCESS_CODE: ${{ secrets.ACCESS_CODE }}
+    steps:
+      - name: Limpiar el código de espacios
+        run: echo "ACCESS_CODE=$(printf '%s' "$ACCESS_CODE" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Comprobar que están los secretos de GitHub
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN"; exit 1; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::Falta el secreto CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          printf '%s' "$ACCESS_CODE" | grep -Eq '^[0-9]{4,12}$' || { echo "::error::ACCESS_CODE debe ser solo números, de 4 a 12 cifras"; exit 1; }
+
+      - name: Crear el espacio de datos (KV) si no existe
+        run: |
+          if grep -q 'PENDIENTE_DE_CREAR' wrangler.toml; then
+            ID=$(npx wrangler kv namespace list | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s.slice(s.indexOf("[")));const n=a.find(x=>x.title==="gym-datos");process.stdout.write(n?n.id:"")})')
+            if [ -z "$ID" ]; then
+              ID=$(npx wrangler kv namespace create gym-datos | grep -oE '[0-9a-f]{32}' | head -1)
+            fi
+            [ -n "$ID" ] || { echo "::error::No se pudo crear el espacio de datos"; exit 1; }
+            sed -i "s/PENDIENTE_DE_CREAR/$ID/" wrangler.toml
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Configurar espacio de datos"
+            git push
+          else
+            echo "Ya existe, no hago nada."
+          fi
+
+      - name: Publicar la app
+        run: npx wrangler deploy
+
+      - name: Guardar claves (solo las que falten; nunca se muestran)
+        run: |
+          EXIST=$(npx wrangler secret list --format json 2>/dev/null || echo '[]')
+          has() { printf '%s' "$EXIST" | grep -q "\"$1\""; }
+          has DATA_KEY    || node scripts/gen-secret.mjs data    | npx wrangler secret put DATA_KEY
+          has SESSION_KEY || node scripts/gen-secret.mjs session | npx wrangler secret put SESSION_KEY
+          if ! has VAPID_PUBLIC || ! has VAPID_PRIVATE_JWK; then
+            node scripts/gen-secret.mjs vapid
+            npx wrangler secret put VAPID_PUBLIC      < /tmp/vapid_pub
+            npx wrangler secret put VAPID_PRIVATE_JWK < /tmp/vapid_priv
+            rm -f /tmp/vapid_pub /tmp/vapid_priv
+          fi
+          printf '%s' "$ACCESS_CODE" | npx wrangler secret put ACCESS_CODE
+          # con código nuevo, se quita cualquier bloqueo por intentos fallidos
+          npx wrangler kv key delete auth:lock --binding KV --remote || true
+
+      - name: Listo
+        run: echo "### Listo. Tu app está en la dirección workers.dev que aparece en el paso 'Publicar la app'." >> "$GITHUB_STEP_SUMMARY"
