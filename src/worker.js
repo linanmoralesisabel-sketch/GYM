@@ -8,6 +8,11 @@ const COOKIE = 'gym_s';
 const MAX_MEDIA = 24 * 1024 * 1024; // KV admite hasta 25 MiB por valor
 const DEFAULT_TZ_MIN = 240;       // Dubái (UTC+4) si la app aún no ha dicho su zona horaria
 
+// app anterior (Supabase): solo para traer tus datos
+const OLD_SUPABASE_URL = 'https://mhvmsfumaoqxemsypgus.supabase.co';
+const OLD_SUPABASE_KEY = 'sb_publishable_6PR7QAGyCD8kNgBZQVej8Q_FQtRyf-1';
+const OLD_SYNC_ID = 'isabel-rutina-gym';
+
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 /* ---------- utilidades ---------- */
@@ -171,6 +176,16 @@ async function api(req, env, url){
     if(method==='DELETE') return deleteMedia(env,mm[1]);
   }
 
+  // trae los datos de la app anterior (Supabase) desde el servidor: así no depende del navegador
+  if(p==='/api/old-import' && method==='GET'){
+    const u=`${OLD_SUPABASE_URL}/rest/v1/sets_app_data?id=eq.${encodeURIComponent(OLD_SYNC_ID)}&select=data`;
+    let r;
+    try{ r=await fetch(u,{headers:{apikey:OLD_SUPABASE_KEY, Accept:'application/json'}}); }
+    catch(e){ return json({error:'No se pudo conectar con Supabase ('+e.message+'). Si llevas tiempo sin abrir la app anterior, Supabase pausa el proyecto: entra en supabase.com y pulsa "Restore project".'},502); }
+    const body=await r.text();
+    if(!r.ok) return json({error:`Supabase respondió ${r.status}: ${body.slice(0,200)}`},502);
+    return new Response(body,{headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
+  }
   if(p==='/api/push/key') return json({key:env.VAPID_PUBLIC||null});
   if(p==='/api/push/subscribe' && method==='POST'){
     const {subscription}=await req.json(); if(!subscription||!subscription.endpoint) return json({error:'Suscripción no válida'},400);

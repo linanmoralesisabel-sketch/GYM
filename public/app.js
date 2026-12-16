@@ -48,10 +48,6 @@ const ICON_SEARCH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"
 
 /* ================= datos ================= */
 const LS_DATA = 'sets:data', LS_DIRTY = 'sets:dirty';
-// app anterior (Supabase): solo para traer tus datos una vez
-const OLD_SUPABASE_URL = 'https://mhvmsfumaoqxemsypgus.supabase.co';
-const OLD_SUPABASE_KEY = 'sb_publishable_6PR7QAGyCD8kNgBZQVej8Q_FQtRyf-1';
-const OLD_SYNC_ID = 'isabel-rutina-gym';
 
 function defaultData() {
   const ex = (id, group, name, muscle, sets, reps, notes = '', photo = null, extra = {}) => ({ id, group, name, muscle, sets, reps, notes, photo, photoPos: { x: 50, y: 50 }, isVideo: false, equipment: '', logType: 'weight', ...extra });
@@ -1219,10 +1215,14 @@ function showLock() {
   return lockPromise;
 }
 async function fetchOldData() {
-  const r = await fetch(`${OLD_SUPABASE_URL}/rest/v1/sets_app_data?id=eq.${encodeURIComponent(OLD_SYNC_ID)}&select=data`, { headers: { apikey: OLD_SUPABASE_KEY, Accept: 'application/json' } });
-  if (!r.ok) throw new Error(`no pude leer la app anterior (${r.status})`);
-  const rows = await r.json();
-  if (!rows.length || !rows[0].data) throw new Error('la app anterior no tiene datos guardados');
+  let r;
+  try { r = await fetch('/api/old-import', { credentials: 'same-origin', cache: 'no-store' }); }
+  catch (e) { throw new Error('sin conexión con tu servidor'); }
+  if (r.status === 401) { await showLock(); return fetchOldData(); }
+  const txt = await r.text();
+  if (!r.ok) { let m = 'error ' + r.status; try { m = JSON.parse(txt).error || m; } catch (e) {} throw new Error(m); }
+  const rows = JSON.parse(txt);
+  if (!rows.length || !rows[0].data) throw new Error('la app anterior no tiene datos guardados con ese nombre');
   return rows[0].data;
 }
 function showImport(again) {
@@ -1248,7 +1248,7 @@ function showImport(again) {
         await push();
         m.textContent = `Listo: ${D().exercises.length} ejercicios, ${Object.keys(D().sessions).length} días y ${n} fotos o vídeos.`;
         setTimeout(() => { done(); if (snap) toast('Datos importados', 'Deshacer', () => { state.data = normalize(JSON.parse(snap)); save(); render(); }); }, 900);
-      } catch (e) { m.textContent = `Algo falló: ${e.message}. Revisa la conexión y vuelve a pulsar.`; btn.disabled = false; }
+      } catch (e) { m.textContent = `Algo falló: ${e.message}. Si no se arregla, en la app anterior pulsa ⬇ para descargar tu copia y usa “Usar un archivo de copia”.`; btn.disabled = false; }
     };
   });
 }
