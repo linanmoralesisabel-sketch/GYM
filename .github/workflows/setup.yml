@@ -37,6 +37,11 @@ jobs:
 
       - name: Comprobar el token y la cuenta de Cloudflare
         run: |
+          # pista sin mostrar el secreto: longitud y si solo tiene letras, números, - y _
+          L=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | wc -c)
+          if printf '%s' "$CLOUDFLARE_API_TOKEN" | grep -Eq '^[A-Za-z0-9_-]+$'; then K="solo letras y números"; else K="tiene caracteres raros (espacios, comillas, puntos o símbolos)"; fi
+          echo "El token guardado mide $L caracteres y $K. Uno correcto mide unos 40 y tiene solo letras, números, - y _."
+          echo "El Account ID mide $(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | wc -c) caracteres (debería medir 32)."
           T=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify)
           echo "$T" | grep -q '"status":"active"' || { echo "::error::El token de Cloudflare no es válido o está caducado. Crea uno nuevo con la plantilla 'Edit Cloudflare Workers' y pégalo en el secreto CLOUDFLARE_API_TOKEN."; echo "$T" | grep -o '"message":"[^"]*"' | head -3; exit 1; }
           A=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")
