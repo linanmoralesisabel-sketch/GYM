@@ -17,8 +17,11 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ACCESS_CODE: ${{ secrets.ACCESS_CODE }}
     steps:
-      - name: Limpiar el código de espacios
-        run: echo "ACCESS_CODE=$(printf '%s' "$ACCESS_CODE" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+      - name: Limpiar espacios de los secretos
+        run: |
+          echo "ACCESS_CODE=$(printf '%s' "$ACCESS_CODE" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]')" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -31,6 +34,14 @@ jobs:
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN"; exit 1; }
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::Falta el secreto CLOUDFLARE_ACCOUNT_ID"; exit 1; }
           printf '%s' "$ACCESS_CODE" | grep -Eq '^[0-9]{4,12}$' || { echo "::error::ACCESS_CODE debe ser solo números, de 4 a 12 cifras"; exit 1; }
+
+      - name: Comprobar el token y la cuenta de Cloudflare
+        run: |
+          T=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify)
+          echo "$T" | grep -q '"status":"active"' || { echo "::error::El token de Cloudflare no es válido o está caducado. Crea uno nuevo con la plantilla 'Edit Cloudflare Workers' y pégalo en el secreto CLOUDFLARE_API_TOKEN."; echo "$T" | grep -o '"message":"[^"]*"' | head -3; exit 1; }
+          A=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")
+          echo "$A" | grep -q '"success":true' || { echo "::error::El token funciona, pero no sirve para esa cuenta: revisa que CLOUDFLARE_ACCOUNT_ID sea el Account ID (32 letras y números) y que el token tenga tu cuenta en 'Account Resources'."; echo "$A" | grep -o '"message":"[^"]*"' | head -3; exit 1; }
+          echo "Token y cuenta correctos."
 
       - name: Crear el espacio de datos (KV) si no existe
         run: |
