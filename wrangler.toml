@@ -10,7 +10,7 @@ run_worker_first = true
 # El flujo "Configurar (una vez)" crea este espacio de datos y escribe aquí su id.
 [[kv_namespaces]]
 binding = "KV"
-id = "PENDIENTE_DE_CREAR"
+id = "ec5acc86184144a1952b97a11a714d36"
 
 # Cada hora mira si toca mandarte el recordatorio de entrenar (a la hora que elijas en Ajustes)
 [triggers]
