@@ -44,8 +44,12 @@ jobs:
           echo "El Account ID mide $(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | wc -c) caracteres (debería medir 32)."
           T=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify)
           echo "$T" | grep -q '"status":"active"' || { echo "::error::El token de Cloudflare no es válido o está caducado. Crea uno nuevo con la plantilla 'Edit Cloudflare Workers' y pégalo en el secreto CLOUDFLARE_API_TOKEN."; echo "$T" | grep -o '"message":"[^"]*"' | head -3; exit 1; }
-          A=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")
-          echo "$A" | grep -q '"success":true' || { echo "::error::El token funciona, pero no sirve para esa cuenta: revisa que CLOUDFLARE_ACCOUNT_ID sea el Account ID (32 letras y números) y que el token tenga tu cuenta en 'Account Resources'."; echo "$A" | grep -o '"message":"[^"]*"' | head -3; exit 1; }
+          A=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+          OK=$(printf '%s' "$A" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const ids=(j.result||[]).map(a=>a.id);console.log(ids.includes(process.env.CLOUDFLARE_ACCOUNT_ID)?"si":"no:"+ids.length+":"+JSON.stringify((j.errors||[]).map(e=>e.message)))}catch(e){console.log("no:json")}})')
+          if [ "$OK" != "si" ]; then
+            echo "::error::El token funciona, pero CLOUDFLARE_ACCOUNT_ID no coincide con ninguna cuenta a la que el token tenga acceso ($OK). Copia el Account ID de Cloudflare → Workers & Pages (columna derecha) y pégalo en ese secreto."
+            exit 1
+          fi
           echo "Token y cuenta correctos."
 
       - name: Crear el espacio de datos (KV) si no existe
