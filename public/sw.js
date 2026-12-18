@@ -1,5 +1,5 @@
 // SETS. · service worker: abre sin conexión y muestra los avisos.
-const CACHE = 'sets-v2';
+const CACHE = 'sets-v3';
 const SHELL = ['/', '/app.css', '/app.js', '/manifest.webmanifest', '/icons/icon-180.png', '/icons/icon-192.png', '/img/u1.jpg', '/img/u2.jpg'];
 
 self.addEventListener('install', e => {

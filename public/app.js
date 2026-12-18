@@ -265,7 +265,7 @@ const prAll = id => (history()[id] || []).reduce((m, h) => Math.max(m, h.best), 
 function setsText(sets, logType) {
   if (!sets || !sets.length) return '';
   if (logType === 'time') return sets.map(l => fmtClock(l.t || 0)).join(' · ');
-  if (logType === 'none') return `${sets.length} series`;
+  if (logType === 'none' || sets.every(l => !num(l.w) && !l.r)) return `${sets.length} ${sets.length === 1 ? 'ronda' : 'rondas'}`;
   const same = sets.every(l => num(l.w) === num(sets[0].w));
   return same && num(sets[0].w) ? `${fmtKg(num(sets[0].w))} kg × ${sets.map(l => l.r || '–').join(', ')}` : sets.map(l => `${num(l.w) ? fmtKg(num(l.w)) + '×' : ''}${l.r || '–'}`).join(' · ');
 }
@@ -486,6 +486,11 @@ function setsHtml(k, s, e) {
   const last = lastBefore(e.exerciseId, k);
   const id = esc(e.exerciseId), sid = esc(s.id);
   if (!e.logs || !e.logs.length) e.logs = newLogs(e);
+  if (e.logType !== 'time') {
+    // una fila de ticks, uno por ronda
+    const ticks = e.logs.map((l, i) => `<button class="tick${l.done ? ' done' : ''}" data-act="set-check" data-sid="${sid}" data-id="${id}" data-i="${i}" aria-label="Ronda ${i + 1}${l.done ? ' hecha' : ''}">${l.done ? '✓' : i + 1}</button>`).join('');
+    return `<div class="sets"><span class="lbl" style="margin:0">Rondas${e.reps ? ' · ' + esc(e.reps) + (e.logType === 'time' ? '' : ' reps') : ''}</span><div class="ticks">${ticks}<button class="tick add" data-act="set-add" data-sid="${sid}" data-id="${id}" aria-label="Añadir ronda">+</button>${e.logs.length > 1 ? `<button class="tick add" data-act="set-del" data-sid="${sid}" data-id="${id}" aria-label="Quitar ronda">−</button>` : ''}</div></div>`;
+  }
   const rows = e.logs.map((l, i) => {
     const ref = last && (last.sets[i] || last.sets[last.sets.length - 1]);
     const cls = `set ${e.logType}${l.done ? ' done' : ''}`;
@@ -1012,13 +1017,6 @@ function checkSet(sid, id, i, fromTimer) {
   l.done = !l.done;
   if (l.done) {
     markStarted(f.s);
-    if (e.logType === 'weight') {
-      // si no escribiste nada, se apunta la sugerencia (lo de la última vez)
-      const last = lastBefore(id, f.k), ref = last && (last.sets[i] || last.sets[last.sets.length - 1]);
-      const prev = e.logs[i - 1];
-      if (l.w === '') l.w = prev && prev.w !== '' ? prev.w : (ref && num(ref.w) ? String(ref.w) : '');
-      if (l.r === '') l.r = prev && prev.r !== '' ? prev.r : ((ref && ref.r) || repsLow(e.reps));
-    }
     const allDone = e.logs.every(x => x.done);
     if (allDone && !e.done) {
       e.done = true;
@@ -1110,7 +1108,7 @@ document.addEventListener('click', e => {
     'toggle-done': () => { const key = k + '|' + cs.i; state.showDone[key] = !state.showDone[key]; render(); },
     'focus': () => { state.focusId[k + '|' + cs.i] = t.dataset.id; render(); scrollTo({ top: 0, behavior: 'smooth' }); },
     'focus-step': () => s && focusStep(k, s, s.exercises.filter(x => !x.done), +t.dataset.n),
-    'ex-done': () => { if (!s) return; const e2 = s.exercises.find(x => x.exerciseId === t.dataset.id); if (e2 && e2.logs) e2.logs.forEach(l => { if (!l.done && (l.w !== '' || e2.logType !== 'weight')) l.done = true; }); toggleExDone(k, s, t.dataset.id); const nx = s.exercises.find(x => !x.done); if (nx) toast(`Siguiente: ${nx.name}`); },
+    'ex-done': () => { if (!s) return; const e2 = s.exercises.find(x => x.exerciseId === t.dataset.id); if (e2 && e2.logs) e2.logs.forEach(l => { l.done = true; }); toggleExDone(k, s, t.dataset.id); const nx = s.exercises.find(x => !x.done); if (nx) toast(`Siguiente: ${nx.name}`); },
     'row-check': () => { const f = findSess(t.closest('.sess-list').dataset.list); if (f) toggleExDone(f.k, f.s, t.dataset.id); },
     'row-open': () => { const f = findSess(t.closest('.sess-list').dataset.list); const e2 = f && f.s.exercises.find(x => x.exerciseId === t.dataset.id); if (e2) openSetsSheet(f.k, f.s, e2); },
     'sheet-done': () => { const c = setsSheetCtx; if (!c) return; c.e.done = !c.e.done; if (c.e.done) markStarted(c.s); save(); closeSheet(); render(); },
